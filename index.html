@@ -96,6 +96,33 @@ dialog p{overflow-wrap:anywhere}
 }
 @media(max-width:380px){nav button{width:2.6rem}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.locale{display:inline-flex;align-items:center;justify-content:center;gap:.35em;position:relative;height:80%;width:4.45rem;border-radius:2rem}
+.locale span{font-size:.78em;letter-spacing:.035em;font-weight:600}
+.locale svg{width:1.21em;height:1.21em}
+.locale:hover{background:#ffffff18}
+.locale:focus-within{outline:2px solid var(--gold)}
+#language{opacity:0;position:absolute;inset:0;height:100%;padding:0;font-size:1rem}
+nav{max-width:calc(100vw - 1.3rem)}
+nav button,.locale{flex-shrink:1}
+#toggle{flex:none}
+html:lang(en) .patterns button{font-size:.87rem;gap:.3rem}
+html:lang(en) .group button{font-size:.93rem}
+html:lang(en) .patterns+.small{min-height:3.2em}
+@media(max-width:760px){.locale{width:3.9rem}}
+@media(max-width:390px){
+ html:lang(en) .patterns button{flex-direction:column;gap:.2rem;font-size:.9rem}
+ html:lang(en) .group button{font-size:.86rem}
+ html:lang(en) #tabs button{font-size:.93rem}
+ #toggle{padding:0 .55rem}
+ nav i{margin:0}
+ .locale{width:3.6rem}
+}
+@media(max-width:345px){
+ #save{padding:0 .72rem}
+ .drop select{padding-left:2.25rem;padding-right:1.75rem}
+ .drop svg{left:.55rem}
+ .drop svg:last-child{right:.45rem}
+}
 </style>
 </head><body>
 <main id="scene" aria-label="水流式スノードーム。ドラッグで水をかき混ぜます">
@@ -103,9 +130,14 @@ dialog p{overflow-wrap:anywhere}
 <canvas id="fx"></canvas><div id="haze"></div>
 </main>
 <div id="hud">
-<nav class="glass" aria-label="操作">
+<nav id="toolbar" class="glass" aria-label="操作">
 <button id="pause"></button><button id="shake" title="シェイク" aria-label="シェイク"></button>
-<button id="full" title="全画面" aria-label="全画面"></button><i></i><button id="toggle" aria-controls="panel"></button>
+<button id="full" title="全画面" aria-label="全画面"></button>
+<label class="locale">
+<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.4" ry="9.5"/><path d="M3 9h18M3 15h18"/></svg>
+<span id="langCode" aria-hidden="true"></span>
+<select id="language" aria-label="言語"><option value="auto">自動</option><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
+</label><i></i><button id="toggle" aria-controls="panel"></button>
 </nav>
 <aside id="panel" class="glass" aria-label="調整">
 <div class="row"><div class="drop"><select id="presets" aria-label="プリセット"></select></div><button id="save" class="primary">保存</button></div>
@@ -187,13 +219,13 @@ function toast(msg){clearTimeout(toastTimer);$('toast').hidden=false;$('toast').
 function persist(){
  clearTimeout(saveTimer);
  const volatile=s.img===temporaryImage;
- const data=JSON.stringify({s:volatile?{...s,img:'none'}:s,active});let via='',ok=false;
+ const data=JSON.stringify({s:volatile?{...s,img:'none'}:s,active,language:languageMode});let via='',ok=false;
  try{document.cookie=key+'='+encodeURIComponent(data)+'; Max-Age=31536000; Path=/; SameSite=Lax';if(JSON.stringify(cookie())===data){ok=true;via='Cookie'}}catch{}
- try{localStorage.setItem(key,data);ok=true;via=via||'ローカルストレージ'}catch{}
- $('status').innerHTML=ok?(volatile?'画像以外を保存済み':icon('check')+'自動保存済み'):'保存できません';
- $('status').title=ok?'保存先　'+via:'ブラウザの保存設定を確認してください';
+ try{localStorage.setItem(key,data);ok=true;via=via||tr('ローカルストレージ')}catch{}
+ $('status').innerHTML=ok?(volatile?tr('画像以外を保存済み'):icon('check')+tr('自動保存済み')):tr('保存できません');
+ $('status').title=ok?tr('保存先　')+via:tr('ブラウザの保存設定を確認してください');
 }
-function changed(){dirty=true;clearTimeout(saveTimer);$('status').textContent='保存中…';saveTimer=setTimeout(persist,250);markEdited()}
+function changed(){dirty=true;clearTimeout(saveTimer);$('status').textContent=tr('保存中…');saveTimer=setTimeout(persist,250);markEdited()}
 addEventListener('pagehide',persist);
 function dbRequest(mode,fn){
  return new Promise((resolve,reject)=>{
@@ -224,11 +256,11 @@ async function loadPicture(){
  await img.decode();
  if(token!==pictureVersion)return;
  picture=img;dirty=true;layout();
- }catch{if(token===pictureVersion)toast('画像を復元できません。画像タブから選び直してください。')}
+ }catch{if(token===pictureVersion)toast(tr('画像を復元できません。画像タブから選び直してください。'))}
 }
 $('file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;e.target.value='';
- if(!/^image\/(png|jpeg|gif|webp|avif)$/.test(f.type))return toast('PNG・JPEG・WebP などの画像を選んでください');
+ if(!/^image\/(png|jpeg|gif|webp|avif)$/.test(f.type))return toast(tr('PNG・JPEG・WebP などの画像を選んでください'));
  const url=URL.createObjectURL(f);
  try{
  const img=new Image();img.src=url;await img.decode();
@@ -238,20 +270,20 @@ $('file').onchange=async e=>{
  const data=c.toDataURL('image/webp',.94),id='i'+Date.now();
  const next=new Image();next.src=data;await next.decode();
  try{await dbRequest('readwrite',st=>st.put(data,id))}
- catch{temporaryImage=id;toast('画像を保存できないため、今回のみ表示します')}
+ catch{temporaryImage=id;toast(tr('画像を保存できないため、今回のみ表示します'))}
  ++pictureVersion;picture=next;
  const old=s.img;
  Object.assign(s,{img:id,x:50,y:50,scale:70,opacity:100});
  forgetUnused(old);
  controls();layout();changed();
- }catch{toast('画像を読み込めませんでした')}finally{URL.revokeObjectURL(url)}
+ }catch{toast(tr('画像を読み込めませんでした'))}finally{URL.revokeObjectURL(url)}
 };
 function options(){
  const el=$('presets');el.replaceChildren();
- builtins.forEach(([name],i)=>el.add(new Option(name,'b'+i)));
- if(presets.length){const group=document.createElement('optgroup');group.label='マイプリセット';
+ builtins.forEach(([name],i)=>el.add(new Option(tr(name),'b'+i)));
+ if(presets.length){const group=document.createElement('optgroup');group.label=tr('マイプリセット');
  presets.forEach(p=>group.append(new Option(p.name,p.id)));el.append(group);
- el.add(new Option('保存した設定を削除…','manage'))}
+ el.add(new Option(tr('保存した設定を削除…'),'manage'))}
  el.value=active;if(el.selectedIndex<0)el.value=active='b0';
  markEdited();
 }
@@ -259,7 +291,7 @@ function markEdited(){
  const el=$('presets'),original=active[0]==='b'?builtins[+active.slice(1)]?.[1]:presets.find(p=>p.id===active)?.s;
  const edited=!original||Object.keys(original).some(k=>JSON.stringify(original[k])!==JSON.stringify(s[k]));
  let custom=el.querySelector('option[value="custom"]');
- if(edited&&!custom){custom=new Option('調整中','custom');custom.disabled=true;el.prepend(custom)}
+ if(edited&&!custom){custom=new Option(tr('調整中'),'custom');custom.disabled=true;el.prepend(custom)}
  if(!edited)custom?.remove();
  el.value=edited?'custom':active;
 }
@@ -277,30 +309,120 @@ function ask(title,msg,button,cb,input=false){
 $('cancel').onclick=()=>$('dialog').close();
 function storePresets(list){
  try{localStorage.setItem(listKey,JSON.stringify(list));presets=list;return true}
- catch{toast('プリセットを保存できません。空き容量をご確認ください');return false}
+ catch{toast(tr('プリセットを保存できません。空き容量をご確認ください'));return false}
 }
 $('presets').onchange=e=>{
  const id=e.target.value;
  if(id==='manage'){
  markEdited();
- const choice=document.createElement('select');choice.setAttribute('aria-label','削除するプリセット');
+ const choice=document.createElement('select');choice.setAttribute('aria-label',tr('削除するプリセット'));
  presets.forEach(p=>choice.add(new Option(p.name,p.id)));
  if(presets.some(p=>p.id===active))choice.value=active;
- ask('プリセットを削除','削除する設定を選んでください','削除',()=>{
+ ask(tr('プリセットを削除'),tr('削除する設定を選んでください'),tr('削除'),()=>{
  const old=presets.find(p=>p.id===choice.value)?.s.img;
- if(storePresets(presets.filter(p=>p.id!==choice.value))){options();changed();forgetUnused(old);toast('削除しました')}});
+ if(storePresets(presets.filter(p=>p.id!==choice.value))){options();changed();forgetUnused(old);toast(tr('削除しました'))}});
  $('msg').append(choice);choice.style.paddingLeft='.8rem';choice.style.marginTop='.8rem';return;
  }
  const next=id[0]==='b'?builtins[+id.slice(1)][1]:presets.find(p=>p.id===id).s;
  apply(next,id);
 };
-$('save').onclick=()=>s.img===temporaryImage?toast('この画像は保存できません。ブラウザの空き容量をご確認ください'):ask('プリセットを保存','','保存',name=>{
+$('save').onclick=()=>s.img===temporaryImage?toast(tr('この画像は保存できません。ブラウザの空き容量をご確認ください')):ask(tr('プリセットを保存'),'',tr('保存'),name=>{
  const old=presets.find(p=>p.name===name),id=old?.id||'p'+Date.now();
  const save=()=>{if(storePresets([...presets.filter(p=>p.id!==id),{id,name,s:clone(s)}])){
- active=id;options();persist();forgetUnused(old?.s.img);toast('プリセットを保存しました')}};
- if(old)ask('上書き保存','「'+name+'」を上書きしますか？','上書き',save);else save();
+ active=id;options();persist();forgetUnused(old?.s.img);toast(tr('プリセットを保存しました'))}};
+ if(old)ask(tr('上書き保存'),(locale==='ja'?'「'+name+'」を上書きしますか？':'Replace “'+name+'”?'),tr('上書き'),save);else save();
 },true);
-$('reset').onclick=()=>ask('設定をリセット','現在の調整を初期状態に戻します。保存済みのプリセットは残ります。','リセット',()=>apply(defaults,'b0'));
+$('reset').onclick=()=>ask(tr('設定をリセット'),tr('現在の調整を初期状態に戻します。保存済みのプリセットは残ります。'),tr('リセット'),()=>apply(defaults,'b0'));
+
+// Keep language outside scene settings, so presets and resets never override it.
+let languageMode=['ja','en'].includes(saved?.language)?saved.language:'auto';
+function browserLocale(){
+ const first=navigator.languages?.[0]||navigator.language||'';
+ return /^ja(?:$|[-_])/i.test(first)?'ja':'en';
+}
+let locale;
+const english={
+ 'Glitter Flow ・ 水流式スノードーム':'Glitter Flow · Snow Globe',
+ '水流式スノードーム。ドラッグで水をかき混ぜます':'Snow globe. Drag to stir the water.',
+ '操作':'Controls','調整':'Settings','調整項目':'Settings tabs','プリセット':'Preset',
+ '保存':'Save','リセット':'Reset','プリセット名':'Preset name','キャンセル':'Cancel',
+ 'シェイク':'Shake','再生':'Play','一時停止':'Pause','全画面':'Full screen','全画面を終了':'Exit full screen',
+ '画面をタップすると操作ボタンが戻ります':'Tap the screen to show the controls.',
+ 'この環境では全画面に切り替えられません':'Full screen is unavailable in this browser.',
+ 'ランタン':'Lantern','月明かり':'Moonlight','金色の渦':'Golden Swirl','静かな雪':'Quiet Snow',
+ 'マイプリセット':'My presets','保存した設定を削除…':'Delete a preset…','調整中':'Custom',
+ 'ローカルストレージ':'local storage','画像以外を保存済み':'Saved without image','自動保存済み':'Autosaved',
+ '保存できません':'Could not save','保存先　':'Saved in ','ブラウザの保存設定を確認してください':'Check your browser’s storage settings.',
+ '保存中…':'Saving…','画像を復元できません。画像タブから選び直してください。':'Could not restore the image. Select it again in the Image tab.',
+ 'PNG・JPEG・WebP などの画像を選んでください':'Choose a PNG, JPEG, WebP, GIF or AVIF image.',
+ '画像を保存できないため、今回のみ表示します':'The image could not be saved. It will only appear in this session.',
+ '画像を読み込めませんでした':'Could not load the image.',
+ 'プリセットを保存できません。空き容量をご確認ください':'Could not save this preset. Check your available storage.',
+ '削除するプリセット':'Preset to delete','プリセットを削除':'Delete preset','削除する設定を選んでください':'Choose the preset to delete.',
+ '削除':'Delete','削除しました':'Preset deleted',
+ 'この画像は保存できません。ブラウザの空き容量をご確認ください':'Could not save this image. Check your browser’s available storage.',
+ 'プリセットを保存':'Save preset','プリセットを保存しました':'Preset saved','上書き保存':'Replace preset','上書き':'Replace',
+ '設定をリセット':'Reset settings','現在の調整を初期状態に戻します。保存済みのプリセットは残ります。':'Restore the default settings? Your saved presets will be kept.',
+ '水流':'Flow','ラメ':'Glitter','照明':'Lights','画像':'Image','奥行き':'Depth',
+ '水流パターン':'Flow pattern','前後循環':'Surge','噴水':'Fountain','横回転':'Orbit','縦回転':'Roll','渦巻き':'Swirl',
+ '双子渦':'Twin eddies','うねり':'Waves','乱流':'Turbulence','降雪':'Snowfall',
+ '両脇から手前に迫り、中央と端で奥へ戻ります。':'Twin streams surge forward, then recede at the center and edges.',
+ '中央から噴き上がり、左右に広がって沈みます。':'Glitter rises in the center and falls along the sides.',
+ '左右に回り込み、手前と奥を横切ります。':'Glitter circles from side to side, crossing the front and back.',
+ '奥から上がり、手前を通って底へ戻ります。':'Glitter rises at the back and sinks at the front.',
+ '大きな渦を描きながら前後を行き来します。':'A large swirl carries glitter forward and back.',
+ '左右の渦が逆向きに回り、中央で合流します。':'Two eddies spin in opposite directions and meet in the middle.',
+ '前後に揺れる波が、画面の端まで伝わります。':'Waves travel across the screen, drawing glitter forward and back.',
+ '向きと大きさの違う渦が混ざり合います。':'Currents of different sizes and directions mix together.',
+ 'ふわりと降り、下まで届くと上からまた舞います。':'Glitter drifts down and reappears at the top.',
+ '水流の速さ':'Flow speed','前後の流れ':'Front-to-back flow','ゆらぎ':'Drift','沈む速さ':'Sink speed',
+ '流れの向き':'Direction','順方向':'Forward','逆方向':'Reverse','往復':'Alternate',
+ 'ラメの量':'Flake count',' 粒':' flakes','大きさ':'Flake size','反射の強さ':'Reflectivity','表面の粗さ':'Surface roughness',
+ 'ラメの色':'Glitter color','シルバー':'Silver','白銀':'Frost','ゴールド':'Gold','虹色':'Rainbow',
+ '描画速度（fps）':'Frame rate (fps)','省電力 20':'Eco 20','標準 30':'Normal 30','滑らか 60':'Smooth 60',
+ '照明の数':'Number of lights','消灯':'Off','調整する照明':'Select a light','光源 ':'Light ',
+ '左右の位置':'Horizontal position','上下の位置':'Vertical position','奥行き（奥 → 手前）':'Depth (far → near)',
+ '明るさ':'Brightness','光源の大きさ':'Light size','光の色':'Light color',
+ '画面上をドラッグして照明を移動できます。':'Drag anywhere in the scene to move the selected light.',
+ '遠近感':'Perspective','ピントの位置（奥 → 手前）':'Focus (far → near)','前後のぼけ':'Depth blur',
+ '視点は正面に固定しています。「水流」の「前後の流れ」でラメが近づく速さを変えられます。':'The camera stays still. Adjust front-to-back flow in the Flow tab to change how fast glitter moves toward you.',
+ '画像を選ぶ':'Choose image','ドーム内の画像':'Scene image','ツリー':'Tree','読み込み画像':'Uploaded','なし':'None',
+ '画像の大きさ':'Image size','不透明度':'Opacity','手前を流れるラメ':'Glitter in front',
+ '背景':'Background','夜色':'Night','単色':'Solid','背景色':'Background color',
+ '言語':'Language','自動':'Auto'
+};
+function tr(label){return locale==='en'?(english[label]??label):label}
+function translateUI(){
+ const detected=browserLocale();
+ locale=languageMode==='auto'?detected:languageMode;
+ document.documentElement.lang=locale;
+ document.title=tr('Glitter Flow ・ 水流式スノードーム');
+ const select=$('language');
+ select.setAttribute('aria-label',tr('言語'));
+ select.title=tr('言語');
+ select.options[0].textContent=tr('自動')+' ('+(detected==='ja'?'日本語':'English')+')';
+ select.value=languageMode;
+ $('langCode').textContent=locale.toUpperCase();
+ for(const [id,label] of Object.entries({scene:'水流式スノードーム。ドラッグで水をかき混ぜます',toolbar:'操作',panel:'調整',presets:'プリセット',tabs:'調整項目',shake:'シェイク'})){
+  $(id).setAttribute('aria-label',tr(label));
+ }
+ $('shake').title=tr('シェイク');
+ $('save').innerHTML=icon('save')+tr('保存');
+ $('reset').innerHTML=icon('reset')+tr('リセット');
+ $('toggle').innerHTML=icon('adjust')+tr('調整');
+ $('cancel').textContent=tr('キャンセル');
+ $('nameLabel').firstChild.textContent=tr('プリセット名');
+ $('toast').hidden=true;
+ for(const [k,[id,label]] of tabs.entries())$('tabs').children[k].innerHTML=icon(id)+tr(label);
+ pause(paused);updateFullScreen();options();controls();persist();
+}
+$('language').onchange=e=>{
+ languageMode=e.target.value;translateUI();
+ if($('panel').hidden)e.target.blur();
+};
+addEventListener('languagechange',()=>{if(!$('dialog').open)translateUI()});
+$('dialog').addEventListener('close',()=>{if(languageMode==='auto'&&locale!==browserLocale())translateUI()});
+
 
 const patterns=[
  ['前後循環','両脇から手前に迫り、中央と端で奥へ戻ります。','M3 5h5v5M8 5l-6 6m19-6h-5v5m0-5 6 6M4 19l5-5m-5 0v5h5m11 0-5-5m5 0v5h-5'],
@@ -314,15 +436,15 @@ const patterns=[
  ['降雪','ふわりと降り、下まで届くと上からまた舞います。','M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M3 11l4-2-1-4m12 14-1-4 4-2M3 13l4 2-1 4M18 5l-1 4 4 2']
 ];
 function waterControls(add,range,group){
- const tiles=add('<div class="patterns" role="group" aria-label="水流パターン"></div><p class="small" aria-live="polite"></p>');
+ const tiles=add('<div class="patterns" role="group" aria-label="'+tr('水流パターン')+'"></div><p class="small" aria-live="polite"></p>');
  const grid=tiles.firstChild;
  function show(){
   [...grid.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===s.pattern));
-  tiles.lastChild.textContent=patterns[s.pattern][1];
+  tiles.lastChild.textContent=tr(patterns[s.pattern][1]);
  }
  patterns.forEach(([title,description,d],i)=>{
-  const b=document.createElement('button');b.title=description;
-  b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>'+title;
+  const b=document.createElement('button');b.title=tr(description);
+  b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>'+tr(title);
   b.onclick=()=>{s.pattern=i;show();changed()};grid.append(b);
  });
  show();
@@ -337,17 +459,20 @@ function controls(){
  const box=$('body');box.replaceChildren();
  const add=(html)=>{const d=document.createElement('div');d.innerHTML=html;box.append(d);return d};
  function range(label,key,min,max,step=1,unit='%',obj=s){
+  label=tr(label);unit=tr(unit);
   const d=add('<label><span class="value">'+label+'</span><span class="range"><input type="range" aria-label="'+label+'" min="'+min+'" max="'+max+'" step="'+step+'"><output></output></span></label>');
   const r=d.querySelector('input');r.value=obj[key];
   const val=()=>{d.querySelector('output').textContent=(+r.value).toFixed(step<1?1:0)+unit;r.style.setProperty('--p',100*(r.value-min)/(max-min)+'%')};
   r.oninput=()=>{obj[key]=+r.value;val();changed();if(tab>=2)layout()};val();
  }
  function group(label,names,sel,fn){
+  label=tr(label);
   const g=add(label+'<div class="group" role="group" aria-label="'+label+'"></div>').lastChild;
-  names.forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',sel===i);
+  names.forEach((name,i)=>{const b=document.createElement('button');b.textContent=tr(name);b.setAttribute('aria-pressed',sel===i);
    b.onclick=()=>{fn(i);changed();controls();layout()};g.append(b)});
  }
  function color(label,k,obj=s){
+  label=tr(label);
   const d=add('<label class="line">'+label+'<input type="color" aria-label="'+label+'"></label>'),r=d.querySelector('input');r.value=obj[k];
   r.oninput=()=>{obj[k]=r.value;layout();changed()};
  }
@@ -360,20 +485,20 @@ function controls(){
   group('描画速度（fps）',['省電力 20','標準 30','滑らか 60'],[20,30,60].indexOf(s.fps),i=>s.fps=[20,30,60][i]);
  }else if(tab===2){
   group('照明の数',['消灯','1','2','3','4'],s.num,i=>{if(i>s.num)lamp=i-1;s.num=i;lamp=clamp(lamp,0,Math.max(0,i-1))});
-  if(s.num>1)group('調整する照明',Array.from({length:s.num},(_,i)=>'光源 '+(i+1)),lamp,i=>lamp=i);
+  if(s.num>1)group('調整する照明',Array.from({length:s.num},(_,i)=>tr('光源 ')+(i+1)),lamp,i=>lamp=i);
   if(s.num){
    const l=s.lights[lamp];range('左右の位置',0,0,100,1,'%',l);range('上下の位置',1,0,100,1,'%',l);
    range('奥行き（奥 → 手前）',4,0,100,1,'%',l);
    range('明るさ',2,0,180,1,'%',l);range('光源の大きさ',5,0,100,1,'%',l);color('光の色',3,l);
-   add('<p class="small">画面上をドラッグして照明を移動できます。</p>');
+   add('<p class="small">'+tr('画面上をドラッグして照明を移動できます。')+'</p>');
   }
  }else if(tab===4){
   range('遠近感','perspective',0,100);
   range('ピントの位置（奥 → 手前）','focus',0,100);
   range('前後のぼけ','blur',0,100);
-  add('<p class="small">視点は正面に固定しています。「水流」の「前後の流れ」でラメが近づく速さを変えられます。</p>');
+  add('<p class="small">'+tr('視点は正面に固定しています。「水流」の「前後の流れ」でラメが近づく速さを変えられます。')+'</p>');
  }else{
-  add('<button class="outline">'+icon('upload')+'画像を選ぶ</button>').firstChild.onclick=()=>$('file').click();
+  add('<button class="outline">'+icon('upload') +tr('画像を選ぶ')+'</button>').firstChild.onclick=()=>$('file').click();
   const custom=s.img!=='tree'&&s.img!=='none';
   group('ドーム内の画像',custom?['ツリー','読み込み画像','なし']:['ツリー','なし'],custom?1:s.img==='tree'?0:1,i=>{
    if(custom&&i===1)return;
@@ -389,40 +514,41 @@ function controls(){
 }
 const tabs=[['flow','水流'],['spark','ラメ'],['light','照明'],['photo','画像'],['depth','奥行き']];
 tabs.forEach(([i,label],k)=>{
- const b=document.createElement('button');b.innerHTML=icon(i)+label;b.setAttribute('role','tab');b.setAttribute('aria-selected',k===tab);
+ const b=document.createElement('button');b.setAttribute('role','tab');b.setAttribute('aria-selected',k===tab);
  b.onclick=()=>{tab=k;[...$('tabs').children].forEach(n=>n.setAttribute('aria-selected',n===b));controls();$('panel').scrollTop=0};
  $('tabs').append(b);
 });
 $('presets').before(document.createRange().createContextualFragment(icon('layers')));
 $('presets').after(document.createRange().createContextualFragment(icon('down')));
-for(const id of ['shake','save','reset'])$(id).innerHTML=icon(id)+$(id).textContent;
-$('toggle').innerHTML=icon('adjust')+'調整';
+$('shake').innerHTML=icon('shake');
 function openPanel(on){
  $('panel').hidden=!on;$('toggle').setAttribute('aria-expanded',on);wake();
 }
 function wake(){
  document.body.classList.remove('sleep');clearTimeout(hideTimer);
- if($('panel').hidden&&!$('dialog').open)hideTimer=setTimeout(()=>document.body.classList.add('sleep'),2800);
+ if($('panel').hidden&&!$('dialog').open)hideTimer=setTimeout(()=>{if(document.activeElement!==$('language'))document.body.classList.add('sleep')},2800);
 }
 $('hud').addEventListener('focusin',wake);
+$('language').addEventListener('blur',wake);
 document.addEventListener('pointermove',wake,{passive:true});
 document.addEventListener('pointerdown',wake,{passive:true});
 $('toggle').onclick=()=>openPanel($('panel').hidden);
 function pause(on){
  paused=on;$('pause').innerHTML=icon(on?'play':'pause');
- $('pause').title=on?'再生':'一時停止';$('pause').setAttribute('aria-label',$('pause').title);dirty=true;
+ $('pause').title=tr(on?'再生':'一時停止');$('pause').setAttribute('aria-label',$('pause').title);dirty=true;
 }
 $('pause').onclick=()=>pause(!paused);
 $('full').innerHTML=icon('expand');
 $('full').onclick=async()=>{
  try{
  if(document.fullscreenElement)await document.exitFullscreen();
- else {openPanel(false);if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('画面をタップすると操作ボタンが戻ります')}
- }catch{toast('この環境では全画面に切り替えられません')}
+ else {openPanel(false);if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast(tr('画面をタップすると操作ボタンが戻ります'))}
+ }catch{toast(tr('この環境では全画面に切り替えられません'))}
 };
-document.onfullscreenchange=()=>{
+document.onfullscreenchange=updateFullScreen;
+function updateFullScreen(){
  const on=!!document.fullscreenElement;$('full').innerHTML=icon(on?'shrink':'expand');
- $('full').title=on?'全画面を終了':'全画面';$('full').setAttribute('aria-label',$('full').title);wake();
+ $('full').title=tr(on?'全画面を終了':'全画面');$('full').setAttribute('aria-label',$('full').title);wake();
 };
 addEventListener('keydown',e=>{
  if($('dialog').open||e.target.matches('input,select')||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -1258,7 +1384,7 @@ function frame(now){
 }
 document.addEventListener('visibilitychange',()=>{cancelAnimationFrame(ticket);if(document.hidden){persist()}else{last=0;due=0;dirty=true;ticket=requestAnimationFrame(frame)}});
 addEventListener('resize',resize);
-options();controls();initDraw();resize();loadPicture();pause(paused);persist();
+translateUI();initDraw();resize();loadPicture();
 openPanel(innerWidth>860&&innerWidth>innerHeight*1.09);ticket=requestAnimationFrame(frame);
 
 
